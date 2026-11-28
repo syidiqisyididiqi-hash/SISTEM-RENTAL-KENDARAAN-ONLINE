@@ -78,30 +78,6 @@ export default function UserRentalGuidePage() {
 
     return (
         <main className="min-h-screen bg-slate-50">
-            <header className="border-b border-slate-200 bg-white">
-                <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-                    <div className="max-w-3xl">
-                        <p className="text-sm font-semibold text-blue-700">
-                            PANDUAN PENYEWAAN
-                        </p>
-                        <h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-                            Cara rental kendaraan
-                        </h1>
-                        <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
-                            Ikuti langkah-langkah berikut untuk menyewa kendaraan
-                            dengan mudah dan memulai perjalananmu dengan tenang.
-                        </p>
-                        <a
-                            href="#langkah-rental"
-                            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-                        >
-                            Lihat langkah rental
-                            <ArrowRight size={16} />
-                        </a>
-                    </div>
-                </div>
-            </header>
-
             <section
                 id="langkah-rental"
                 className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8"
