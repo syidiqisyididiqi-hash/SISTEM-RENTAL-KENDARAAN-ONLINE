@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import rentalLocationService from "@/services/rentalLocationService";
 import {
@@ -10,6 +9,10 @@ import {
     setFlash,
     unwrap,
 } from "@/lib/rentalLocationHelpers";
+import Button from "@/components/ui/Button";
+import LinkButton from "@/components/ui/LinkButton";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Toast from "@/components/ui/Toast";
 
 export default function EditRentalLocationPage() {
     const router = useRouter();
@@ -19,8 +22,18 @@ export default function EditRentalLocationPage() {
     const [preview, setPreview] = useState(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [showSaveDialog, setShowSaveDialog] = useState(false);
     const [loadError, setLoadError] = useState("");
     const [error, setError] = useState("");
+    const [toast, setToast] = useState({
+        open: false,
+        type: "success",
+        message: "",
+    });
+
+    const showToast = (type, message) => {
+        setToast({ open: true, type, message });
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -46,7 +59,7 @@ export default function EditRentalLocationPage() {
                     email: location.email ?? "",
                     opening_hours: location.opening_hours ?? "",
                     image: location.image ?? "",
-                    is_active: location.is_active ?? true,
+                    is_active: Number(location.is_active) === 1,
                 });
             } catch (err) {
                 if (!cancelled) {
@@ -100,13 +113,17 @@ export default function EditRentalLocationPage() {
             ];
 
             if (!allowedTypes.includes(selectedFile.type)) {
-                setError("Format gambar harus JPG, PNG, atau WEBP.");
+                const message = "Format gambar harus JPG, PNG, atau WEBP.";
+                setError(message);
+                showToast("error", message);
                 e.target.value = "";
                 return;
             }
 
             if (selectedFile.size > 5 * 1024 * 1024) {
-                setError("Ukuran gambar maksimal 5 MB.");
+                const message = "Ukuran gambar maksimal 5 MB.";
+                setError(message);
+                showToast("error", message);
                 e.target.value = "";
                 return;
             }
@@ -127,9 +144,12 @@ export default function EditRentalLocationPage() {
         }));
     };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
+        setShowSaveDialog(true);
+    };
 
+    const handleSave = async () => {
         setSaving(true);
         setError("");
 
@@ -145,7 +165,7 @@ export default function EditRentalLocationPage() {
             formData.append("whatsapp", form.whatsapp);
             formData.append("email", form.email);
             formData.append("opening_hours", form.opening_hours);
-            formData.append("is_active", String(form.is_active));
+            formData.append("is_active", String(Number(form.is_active)));
 
             if (form.image instanceof File) {
                 formData.append("image", form.image);
@@ -158,19 +178,20 @@ export default function EditRentalLocationPage() {
 
             console.log("Update lokasi berhasil:", response.data);
 
+            setShowSaveDialog(false);
             setFlash("Informasi toko berhasil diperbarui.");
 
             router.push("/admin/contact-location");
         } catch (err) {
             console.error("Gagal memperbarui lokasi:", err);
 
-            setError(
-                getErrorMessage(
-                    err,
-                    "Gagal memperbarui informasi toko."
-                )
+            const message = getErrorMessage(
+                err,
+                "Gagal memperbarui informasi toko."
             );
-
+            setError(message);
+            showToast("error", message);
+            setShowSaveDialog(false);
             setSaving(false);
         }
     };
@@ -179,6 +200,14 @@ export default function EditRentalLocationPage() {
         return (
             <div className="mx-auto max-w-4xl p-8 text-center text-slate-500">
                 Memuat informasi toko...
+                <div className="mt-4">
+                    <LinkButton
+                        href="/admin/contact-location"
+                        variant="cancel"
+                    >
+                        Kembali
+                    </LinkButton>
+                </div>
             </div>
         );
     }
@@ -189,6 +218,14 @@ export default function EditRentalLocationPage() {
                 <div className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-700">
                     {loadError}
                 </div>
+                <div className="mt-4">
+                    <LinkButton
+                        href="/admin/contact-location"
+                        variant="cancel"
+                    >
+                        Kembali
+                    </LinkButton>
+                </div>
             </div>
         );
     }
@@ -197,12 +234,6 @@ export default function EditRentalLocationPage() {
 
     return (
         <div className="mx-auto max-w-4xl p-4 sm:p-8">
-            <Link
-                href="/admin/contact-location"
-                className="text-sm text-teal-700 hover:underline"
-            >
-                ← Kembali ke informasi toko
-            </Link>
 
             <header className="mb-6 mt-4">
                 <h1 className="text-2xl font-semibold text-slate-900">
@@ -391,22 +422,47 @@ export default function EditRentalLocationPage() {
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
-                    <Link
+                    <LinkButton
                         href="/admin/contact-location"
-                        className="rounded-lg border border-slate-300 px-5 py-2.5 text-sm"
+                        variant="cancel"
                     >
                         Batal
-                    </Link>
+                    </LinkButton>
 
-                    <button
+                    <Button
                         type="submit"
-                        disabled={saving}
-                        className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+                        variant="success"
+                        loading={saving}
                     >
-                        {saving ? "Menyimpan..." : "Simpan Perubahan"}
-                    </button>
+                        Simpan Perubahan
+                    </Button>
                 </div>
             </form>
+
+            <ConfirmDialog
+                open={showSaveDialog}
+                type="success"
+                title="Simpan Perubahan?"
+                description="Apakah kamu yakin ingin menyimpan perubahan informasi toko ini?"
+                confirmText="Ya, Simpan"
+                cancelText="Batal"
+                onConfirm={handleSave}
+                onCancel={() => {
+                    if (!saving) {
+                        setShowSaveDialog(false);
+                    }
+                }}
+                loading={saving}
+            />
+
+            <Toast
+                open={toast.open}
+                type={toast.type}
+                message={toast.message}
+                onClose={() =>
+                    setToast((current) => ({ ...current, open: false }))
+                }
+            />
         </div>
     );
 }
