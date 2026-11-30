@@ -2,17 +2,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
     ArrowLeft,
     ImagePlus,
-    Save,
     X,
 } from "lucide-react";
 
 import rentalGuideService from "@/services/rentalGuideService";
 import { resolveImage } from "@/lib/rentalLocationHelpers";
+import LinkButton from "@/components/ui/LinkButton";
+import Button from "@/components/ui/Button";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Toast from "@/components/ui/Toast";
 
 export default function EditRentalGuidePage() {
     const router = useRouter();
@@ -31,18 +33,20 @@ export default function EditRentalGuidePage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [showSaveDialog, setShowSaveDialog] = useState(false);
+    const [toast, setToast] = useState({
+        open: false,
+        type: "success",
+        message: "",
+    });
 
     useEffect(() => {
-        if (!image) {
-            setPreview("");
-            return;
-        }
-
-        const objectUrl = URL.createObjectURL(image);
-        setPreview(objectUrl);
-
-        return () => URL.revokeObjectURL(objectUrl);
-    }, [image]);
+        return () => {
+            if (preview) {
+                URL.revokeObjectURL(preview);
+            }
+        };
+    }, [preview]);
 
     useEffect(() => {
         const fetchGuide = async () => {
@@ -85,7 +89,11 @@ export default function EditRentalGuidePage() {
     const handleImage = (e) => {
         const file = e.target.files?.[0];
 
-        if (!file) return;
+        if (!file) {
+            setImage(null);
+            setPreview("");
+            return;
+        }
 
         const allowedTypes = [
             "image/jpeg",
@@ -94,26 +102,45 @@ export default function EditRentalGuidePage() {
         ];
 
         if (!allowedTypes.includes(file.type)) {
-            setError("Format gambar harus JPG, PNG, atau WEBP.");
+            const message = "Format gambar harus JPG, PNG, atau WEBP.";
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
             e.target.value = "";
             return;
         }
 
         if (file.size > 5 * 1024 * 1024) {
-            setError("Ukuran gambar maksimal 5 MB.");
+            const message = "Ukuran gambar maksimal 5 MB.";
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
             e.target.value = "";
             return;
         }
 
         setError("");
         setImage(file);
+        setPreview(URL.createObjectURL(file));
     };
 
-    const handleSubmit = async (e) => {
+    const handleSubmit = (e) => {
         e.preventDefault();
 
         if (!form.title.trim() || !form.description.trim()) {
-            setError("Judul dan deskripsi wajib diisi.");
+            const message = "Judul dan deskripsi wajib diisi.";
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
             return;
         }
 
@@ -121,10 +148,21 @@ export default function EditRentalGuidePage() {
             !Number.isInteger(Number(form.step_order)) ||
             Number(form.step_order) < 1
         ) {
-            setError("Urutan langkah harus berupa angka minimal 1.");
+            const message = "Urutan langkah harus berupa angka minimal 1.";
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
             return;
         }
 
+        setError("");
+        setShowSaveDialog(true);
+    };
+
+    const handleSave = async () => {
         try {
             setSaving(true);
             setError("");
@@ -142,12 +180,28 @@ export default function EditRentalGuidePage() {
 
             await rentalGuideService.update(id, formData);
 
-            router.push("/admin/rental-guide");
+            setShowSaveDialog(false);
+            setToast({
+                open: true,
+                type: "success",
+                message: "Panduan rental berhasil diperbarui.",
+            });
+
+            setTimeout(() => {
+                router.push("/admin/rental-guide");
+            }, 1500);
         } catch (err) {
-            setError(
+            const message =
                 err.response?.data?.message ||
-                "Gagal memperbarui panduan rental."
-            );
+                "Gagal memperbarui panduan rental.";
+
+            setShowSaveDialog(false);
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
         } finally {
             setSaving(false);
         }
@@ -168,13 +222,13 @@ export default function EditRentalGuidePage() {
                     {error}
                 </div>
 
-                <Link
+                <LinkButton
                     href="/admin/rental-guide"
-                    className="inline-flex items-center gap-2 text-sm text-blue-600"
+                    variant="cancel"
                 >
                     <ArrowLeft size={16} />
                     Kembali ke daftar panduan
-                </Link>
+                </LinkButton>
             </div>
         );
     }
@@ -182,13 +236,13 @@ export default function EditRentalGuidePage() {
     return (
         <div className="mx-auto max-w-4xl space-y-6">
             <div>
-                <Link
+                <LinkButton
                     href="/admin/rental-guide"
-                    className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-blue-600"
+                    variant="cancel"
                 >
                     <ArrowLeft size={17} />
                     Kembali ke daftar panduan
-                </Link>
+                </LinkButton>
 
                 <h1 className="mt-4 text-2xl font-bold text-gray-900">
                     Edit Panduan Rental
@@ -259,7 +313,10 @@ export default function EditRentalGuidePage() {
                             {image && (
                                 <button
                                     type="button"
-                                    onClick={() => setImage(null)}
+                                    onClick={() => {
+                                        setImage(null);
+                                        setPreview("");
+                                    }}
                                     className="absolute -right-2 -top-2 rounded-full bg-red-600 p-1.5 text-white hover:bg-red-700"
                                     title="Batalkan gambar baru"
                                 >
@@ -321,23 +378,51 @@ export default function EditRentalGuidePage() {
                 </div>
 
                 <div className="flex flex-col-reverse justify-end gap-3 border-t border-gray-100 pt-5 sm:flex-row">
-                    <Link
+                    <LinkButton
                         href="/admin/rental-guide"
-                        className="inline-flex items-center justify-center rounded-lg border border-gray-300 px-5 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                        variant="cancel"
                     >
                         Batal
-                    </Link>
+                    </LinkButton>
 
-                    <button
+                    <Button
                         type="submit"
-                        disabled={saving}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                        variant="success"
+                        loading={saving}
                     >
-                        <Save size={17} />
-                        {saving ? "Menyimpan..." : "Simpan Perubahan"}
-                    </button>
+                        Simpan Perubahan
+                    </Button>
                 </div>
             </form>
+
+            <ConfirmDialog
+                open={showSaveDialog}
+                type="success"
+                title="Simpan Perubahan?"
+                description="Apakah kamu yakin ingin menyimpan perubahan pada panduan rental ini?"
+                confirmText="Ya, Simpan"
+                cancelText="Batal"
+                onConfirm={handleSave}
+                onCancel={() => {
+                    if (!saving) {
+                        setShowSaveDialog(false);
+                    }
+                }}
+                loading={saving}
+            />
+
+            <Toast
+                open={toast.open}
+                type={toast.type}
+                message={toast.message}
+                onClose={() =>
+                    setToast({
+                        open: false,
+                        type: "success",
+                        message: "",
+                    })
+                }
+            />
         </div>
     );
 }

@@ -2,7 +2,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
     Plus,
     Search,
@@ -17,6 +16,11 @@ import {
 
 import rentalGuideService from "@/services/rentalGuideService";
 import { resolveImage } from "@/lib/rentalLocationHelpers";
+import DataTable from "@/components/ui/DataTable";
+import Button from "@/components/ui/Button";
+import LinkButton from "@/components/ui/LinkButton";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Toast from "@/components/ui/Toast";
 
 export default function RentalGuidePage() {
     const [guides, setGuides] = useState([]);
@@ -27,6 +31,12 @@ export default function RentalGuidePage() {
     const [success, setSuccess] = useState("");
     const [selectedGuide, setSelectedGuide] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+    const [toast, setToast] = useState({
+        open: false,
+        type: "success",
+        message: "",
+    });
 
     const fetchGuides = useCallback(async () => {
         try {
@@ -76,13 +86,25 @@ export default function RentalGuidePage() {
                 newStatus
             );
 
-            setSuccess("Status panduan berhasil diperbarui.");
-            fetchGuides();
+            const message = "Status panduan berhasil diperbarui.";
+            setSuccess(message);
+            setToast({
+                open: true,
+                type: "success",
+                message,
+            });
+            await fetchGuides();
         } catch (err) {
-            setError(
+            const message =
                 err.response?.data?.message ||
-                "Gagal mengubah status panduan."
-            );
+                "Gagal mengubah status panduan.";
+
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
         }
     };
 
@@ -97,14 +119,29 @@ export default function RentalGuidePage() {
             await rentalGuideService.remove(selectedGuide.id);
 
             setSelectedGuide(null);
-            setSuccess("Panduan rental berhasil dihapus.");
+            setShowDeleteDialog(false);
+
+            const message = "Panduan rental berhasil dihapus.";
+            setToast({
+                open: true,
+                type: "success",
+                message,
+            });
 
             await fetchGuides();
         } catch (err) {
-            setError(
+            const message =
                 err.response?.data?.message ||
-                "Gagal menghapus panduan rental."
-            );
+                "Gagal menghapus panduan rental.";
+
+            setSelectedGuide(null);
+            setShowDeleteDialog(false);
+            setError(message);
+            setToast({
+                open: true,
+                type: "error",
+                message,
+            });
         } finally {
             setDeleting(false);
         }
@@ -115,6 +152,102 @@ export default function RentalGuidePage() {
     ).length;
 
     const inactiveCount = guides.length - activeCount;
+
+    const columns = [
+        {
+            key: "no",
+            label: "No",
+            render: (_, index) => index + 1,
+        },
+        {
+            key: "image",
+            label: "Gambar",
+            render: (guide) => guide.image ? (
+                <img
+                    src={resolveImage(guide.image)}
+                    alt={guide.title}
+                    className="h-14 w-20 rounded-lg border border-gray-200 object-cover"
+                />
+            ) : (
+                <div className="flex h-14 w-20 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
+                    <ImageIcon size={22} />
+                </div>
+            ),
+        },
+        {
+            key: "title",
+            label: "Judul Panduan",
+            render: (guide) => (
+                <div className="max-w-xs">
+                    <p className="font-semibold text-gray-900">
+                        {guide.title}
+                    </p>
+                    <p className="mt-1 truncate text-gray-500">
+                        {guide.description}
+                    </p>
+                </div>
+            ),
+        },
+        {
+            key: "step_order",
+            label: "Urutan",
+            render: (guide) => guide.step_order,
+        },
+        {
+            key: "is_active",
+            label: "Status",
+            render: (guide) => (
+                <span className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    Number(guide.is_active) === 1
+                        ? "bg-green-100 text-green-700"
+                        : "bg-gray-100 text-gray-600"
+                }`}>
+                    {Number(guide.is_active) === 1 ? "Aktif" : "Nonaktif"}
+                </span>
+            ),
+        },
+        {
+            key: "actions",
+            label: "Aksi",
+            render: (guide) => (
+                <div className="flex items-center gap-2">
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleStatus(guide)}
+                    >
+                        {Number(guide.is_active) === 1 ? (
+                            <><EyeOff size={14} /> Nonaktifkan</>
+                        ) : (
+                            <><Eye size={14} /> Aktifkan</>
+                        )}
+                    </Button>
+
+                    <LinkButton
+                        href={`/admin/rental-guide/${guide.id}/edit`}
+                        variant="edit"
+                    >
+                        <Pencil size={14} />
+                        Edit
+                    </LinkButton>
+
+                    <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={() => {
+                            setSelectedGuide(guide);
+                            setShowDeleteDialog(true);
+                        }}
+                    >
+                        <Trash2 size={14} />
+                        Hapus
+                    </Button>
+                </div>
+            ),
+        },
+    ];
 
     return (
         <div className="space-y-6">
@@ -138,13 +271,13 @@ export default function RentalGuidePage() {
                     </p>
                 </div>
 
-                <Link
+                <LinkButton
                     href="/admin/rental-guide/create"
-                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700"
+                    variant="add"
                 >
                     <Plus size={18} />
                     Tambah Panduan
-                </Link>
+                </LinkButton>
             </div>
 
             {success && (
@@ -215,162 +348,26 @@ export default function RentalGuidePage() {
                         <option value="0">Nonaktif</option>
                     </select>
 
-                    <button
+                    <Button
                         type="button"
+                        variant="secondary"
                         onClick={fetchGuides}
-                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
                     >
                         <RefreshCw size={16} />
                         Refresh
-                    </button>
+                    </Button>
                 </div>
 
-                <div className="mt-5 overflow-x-auto">
-                    <table className="w-full min-w-[850px] text-left text-sm">
-                        <thead>
-                            <tr className="border-b border-gray-200 bg-gray-50 text-gray-600">
-                                <th className="px-4 py-3 font-semibold">
-                                    No
-                                </th>
-                                <th className="px-4 py-3 font-semibold">
-                                    Gambar
-                                </th>
-                                <th className="px-4 py-3 font-semibold">
-                                    Judul Panduan
-                                </th>
-                                <th className="px-4 py-3 font-semibold">
-                                    Urutan
-                                </th>
-                                <th className="px-4 py-3 font-semibold">
-                                    Status
-                                </th>
-                                <th className="px-4 py-3 text-center font-semibold">
-                                    Aksi
-                                </th>
-                            </tr>
-                        </thead>
-
-                        <tbody className="divide-y divide-gray-100">
-                            {loading ? (
-                                <tr>
-                                    <td
-                                        colSpan="6"
-                                        className="py-12 text-center text-gray-500"
-                                    >
-                                        Memuat data panduan...
-                                    </td>
-                                </tr>
-                            ) : filteredGuides.length === 0 ? (
-                                <tr>
-                                    <td
-                                        colSpan="6"
-                                        className="py-12 text-center"
-                                    >
-                                        <BookOpen
-                                            size={36}
-                                            className="mx-auto mb-3 text-gray-300"
-                                        />
-                                        <p className="font-medium text-gray-700">
-                                            Panduan tidak ditemukan
-                                        </p>
-                                        <p className="mt-1 text-gray-500">
-                                            Belum ada data yang sesuai.
-                                        </p>
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredGuides.map((guide, index) => (
-                                    <tr
-                                        key={guide.id}
-                                        className="hover:bg-gray-50"
-                                    >
-                                        <td className="px-4 py-4 text-gray-600">
-                                            {index + 1}
-                                        </td>
-
-                                        <td className="px-4 py-4">
-                                            {guide.image ? (
-                                                <img
-                                                    src={resolveImage(guide.image)}
-                                                    alt={guide.title}
-                                                    className="h-14 w-20 rounded-lg border border-gray-200 object-cover"
-                                                />
-                                            ) : (
-                                                <div className="flex h-14 w-20 items-center justify-center rounded-lg bg-gray-100 text-gray-400">
-                                                    <ImageIcon size={22} />
-                                                </div>
-                                            )}
-                                        </td>
-
-                                        <td className="max-w-xs px-4 py-4">
-                                            <p className="font-semibold text-gray-900">
-                                                {guide.title}
-                                            </p>
-                                            <p className="mt-1 truncate text-gray-500">
-                                                {guide.description}
-                                            </p>
-                                        </td>
-
-                                        <td className="px-4 py-4 text-gray-700">
-                                            {guide.step_order}
-                                        </td>
-
-                                        <td className="px-4 py-4">
-                                            <span
-                                                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                                                    Number(guide.is_active) === 1
-                                                        ? "bg-green-100 text-green-700"
-                                                        : "bg-gray-100 text-gray-600"
-                                                }`}
-                                            >
-                                                {Number(guide.is_active) === 1
-                                                    ? "Aktif"
-                                                    : "Nonaktif"}
-                                            </span>
-                                        </td>
-
-                                        <td className="px-4 py-4">
-                                            <div className="flex items-center justify-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleStatus(guide)}
-                                                    title={
-                                                        Number(guide.is_active) === 1
-                                                            ? "Nonaktifkan"
-                                                            : "Aktifkan"
-                                                    }
-                                                    className="rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-100"
-                                                >
-                                                    {Number(guide.is_active) === 1 ? (
-                                                        <EyeOff size={16} />
-                                                    ) : (
-                                                        <Eye size={16} />
-                                                    )}
-                                                </button>
-
-                                                <Link
-                                                    href={`/admin/rental-guide/${guide.id}/edit`}
-                                                    title="Edit"
-                                                    className="rounded-lg border border-blue-200 p-2 text-blue-600 hover:bg-blue-50"
-                                                >
-                                                    <Pencil size={16} />
-                                                </Link>
-
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSelectedGuide(guide)}
-                                                    title="Hapus"
-                                                    className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
-                            )}
-                        </tbody>
-                    </table>
+                <div className="mt-5">
+                    {error ? (
+                        <p className="text-sm text-red-500">{error}</p>
+                    ) : (
+                        <DataTable
+                            columns={columns}
+                            data={filteredGuides}
+                            loading={loading}
+                        />
+                    )}
                 </div>
 
                 <div className="mt-4 border-t border-gray-100 pt-4 text-sm text-gray-500">
@@ -378,41 +375,37 @@ export default function RentalGuidePage() {
                 </div>
             </div>
 
-            {selectedGuide && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-                        <h2 className="text-lg font-bold text-gray-900">
-                            Hapus Panduan Rental
-                        </h2>
+            <ConfirmDialog
+                open={showDeleteDialog}
+                type="danger"
+                title="Hapus Panduan Rental?"
+                description={selectedGuide
+                    ? `Apakah kamu yakin ingin menghapus panduan "${selectedGuide.title}"? Gambar yang terkait juga akan dihapus.`
+                    : "Apakah kamu yakin ingin menghapus panduan rental ini?"}
+                confirmText="Ya, Hapus"
+                cancelText="Batal"
+                onConfirm={handleDelete}
+                onCancel={() => {
+                    if (!deleting) {
+                        setShowDeleteDialog(false);
+                        setSelectedGuide(null);
+                    }
+                }}
+                loading={deleting}
+            />
 
-                        <p className="mt-3 text-sm text-gray-600">
-                            Apakah kamu yakin ingin menghapus panduan{" "}
-                            <strong>{selectedGuide.title}</strong>?
-                            Gambar yang terkait juga akan dihapus.
-                        </p>
-
-                        <div className="mt-6 flex justify-end gap-3">
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={() => setSelectedGuide(null)}
-                                className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                            >
-                                Batal
-                            </button>
-
-                            <button
-                                type="button"
-                                disabled={deleting}
-                                onClick={handleDelete}
-                                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                            >
-                                {deleting ? "Menghapus..." : "Ya, Hapus"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <Toast
+                open={toast.open}
+                type={toast.type}
+                message={toast.message}
+                onClose={() =>
+                    setToast({
+                        open: false,
+                        type: "success",
+                        message: "",
+                    })
+                }
+            />
         </div>
     );
 }
