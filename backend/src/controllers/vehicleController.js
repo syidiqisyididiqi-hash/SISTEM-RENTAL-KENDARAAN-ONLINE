@@ -1,5 +1,19 @@
 const vehicleService = require('../services/vehicleService');
+const fs = require('fs');
+const path = require('path');
 
+const UPLOAD_DIR = path.join(__dirname, '../../uploads/vehicles');
+
+const deleteVehicleImage = (imagePath) => {
+    if (!imagePath) return;
+
+    const filename = path.basename(imagePath);
+    const filePath = path.join(UPLOAD_DIR, filename);
+
+    if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+    }
+};
 
 const getAllVehicles = async (req, res) => {
     try {
@@ -209,7 +223,7 @@ const updateVehicle = async (req, res) => {
             stock: Number(stock),
             image: req.file
                 ? `/uploads/vehicles/${req.file.filename}`
-                : currentVehicle.image
+                : undefined
         });
 
         if (!vehicle) {
@@ -217,6 +231,10 @@ const updateVehicle = async (req, res) => {
                 success: false,
                 message: 'Kendaraan tidak ditemukan'
             });
+        }
+
+        if (req.file && currentVehicle.image) {
+            deleteVehicleImage(currentVehicle.image);
         }
 
         res.status(200).json({
@@ -253,7 +271,20 @@ const deleteVehicle = async (req, res) => {
     try {
         const { id } = req.params;
 
+        const currentVehicle = await vehicleService.getVehicleById(id);
+
+        if (!currentVehicle) {
+            return res.status(404).json({
+                success: false,
+                message: 'Kendaraan tidak ditemukan'
+            });
+        }
+
         const deleted = await vehicleService.deleteVehicle(id);
+
+        if (deleted && currentVehicle.image) {
+            deleteVehicleImage(currentVehicle.image);
+        }
 
         if (!deleted) {
             return res.status(404).json({

@@ -226,7 +226,7 @@ const updateVehicle = async (id, vehicleData) => {
             price_per_day = ?,
             stock = ?,
             description = ?,
-            image = ?,
+            ${image !== undefined ? "image = ?," : ""}
             status = ?
         WHERE id = ?
     `, [
@@ -239,7 +239,7 @@ const updateVehicle = async (id, vehicleData) => {
         price_per_day,
         stock,
         description || null,
-        image || null,
+        ...(image !== undefined ? [image] : []),
         status,
         id
     ]);
