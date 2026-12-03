@@ -14,7 +14,7 @@ export default function BookingsPage() {
     const [bookings, setBookings] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-        
+
     const initialFilters = {
         search: "",
         status: "",
@@ -46,7 +46,7 @@ export default function BookingsPage() {
         type: "success",
         message: "",
     });
-    
+
     useEffect(() => {
         let active = true;
 
@@ -79,7 +79,7 @@ export default function BookingsPage() {
                 setBookings([]);
                 setError(
                     error.response?.data?.message ||
-                        "Gagal mengambil data booking."
+                    "Gagal mengambil data booking."
                 );
             } finally {
                 if (active) {
@@ -94,7 +94,7 @@ export default function BookingsPage() {
             active = false;
         };
     }, [filters, page, limit, refreshKey]);
-    
+
     const handleFilterChange = (name, value) => {
         setFilters((previous) => ({
             ...previous,
@@ -356,7 +356,7 @@ export default function BookingsPage() {
                     + Tambah Booking
                 </LinkButton>
             </div>
-            
+
             <div className="mt-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="sm:col-span-2">
@@ -410,7 +410,6 @@ export default function BookingsPage() {
                             <option value={10}>10 data</option>
                             <option value={25}>25 data</option>
                             <option value={50}>50 data</option>
-                            <option value={100}>100 data</option>
                         </select>
                     </div>
 
@@ -482,74 +481,65 @@ export default function BookingsPage() {
                     </div>
                 </div>
 
-                <div className="mt-4 flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm text-gray-500">
-                        Total hasil:{" "}
-                        <span className="font-semibold text-gray-800">
-                            {pagination.total}
-                        </span>{" "}
-                        booking
-                    </p>
-
-                    <button
+                <div className="mt-4 flex justify-end">
+                    <Button
                         type="button"
+                        variant="secondary"
                         onClick={handleResetFilters}
-                        className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
                         Reset Filter
-                    </button>
+                    </Button>
                 </div>
             </div>
 
             <div className="mt-6">
+                {error && (
+                    <p className="mb-3 text-sm text-red-600">
+                        {error}
+                    </p>
+                )}
+
                 <DataTable
                     columns={columns}
                     data={bookings}
                     loading={loading}
                 />
 
-                {error && (
-                    <p className="mt-3 text-sm text-red-600">
-                        {error}
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-gray-500">
+                        {pagination.total === 0
+                            ? "Tidak ada data booking"
+                            : `Menampilkan ${(page - 1) * limit + 1
+                            }–${Math.min(
+                                page * limit,
+                                pagination.total
+                            )} dari ${pagination.total} booking`}
                     </p>
-                )}
 
-                {!loading && !error && pagination.total > 0 && (
-                    <div className="mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-sm text-gray-600">
-                            Menampilkan{" "}
-                            {Math.min((page - 1) * limit + 1, pagination.total)}
-                            {"–"}
-                            {Math.min(page * limit, pagination.total)}
-                            {" dari "}
-                            {pagination.total} booking
-                        </p>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={page <= 1 || loading}
+                            onClick={() => setPage((previous) => previous - 1)}
+                        >
+                            Sebelumnya
+                        </Button>
 
-                        <div className="flex items-center gap-2">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={page <= 1}
-                                onClick={() => setPage((previous) => previous - 1)}
-                            >
-                                Sebelumnya
-                            </Button>
+                        <span className="text-sm text-gray-600">
+                            Halaman {page} dari {Math.max(1, pagination.totalPages)}
+                        </span>
 
-                            <span className="whitespace-nowrap text-sm text-gray-600">
-                                Halaman {page} dari {pagination.totalPages}
-                            </span>
-
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={page >= pagination.totalPages}
-                                onClick={() => setPage((previous) => previous + 1)}
-                            >
-                                Berikutnya
-                            </Button>
-                        </div>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={page >= pagination.totalPages || loading}
+                            onClick={() => setPage((previous) => previous + 1)}
+                        >
+                            Berikutnya
+                        </Button>
                     </div>
-                )}
+                </div>
             </div>
 
             <ConfirmDialog

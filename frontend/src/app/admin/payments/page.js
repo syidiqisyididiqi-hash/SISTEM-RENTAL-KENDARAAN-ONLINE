@@ -651,13 +651,28 @@ export default function PaymentsPage() {
                                 </option>
                             </select>
                         </div>
+
+                        <div>
+                            <label className="mb-1 block text-sm font-medium text-gray-700">
+                                Data per halaman
+                            </label>
+
+                            <select
+                                value={limit}
+                                onChange={(e) => {
+                                    setLimit(Number(e.target.value));
+                                    setPage(1);
+                                }}
+                                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                            >
+                                <option value={10}>10 data</option>
+                                <option value={25}>25 data</option>
+                                <option value={50}>50 data</option>
+                            </select>
+                        </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-sm text-gray-500">
-                            Total {pagination.total} pembayaran
-                        </p>
-
+                    <div className="mt-4 flex justify-end">
                         <Button
                             type="button"
                             variant="secondary"
@@ -678,52 +693,42 @@ export default function PaymentsPage() {
                     loading={loading}
                 />
 
-                {!loading && !error && pagination.totalPages > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4">
-                        <div className="flex items-center gap-2 text-sm text-gray-600">
-                            <span>Tampilkan</span>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm text-gray-500">
+                        {pagination.total === 0
+                            ? "Tidak ada data pembayaran"
+                            : `Menampilkan ${
+                                (page - 1) * limit + 1
+                            }–${Math.min(
+                                page * limit,
+                                pagination.total
+                            )} dari ${pagination.total} pembayaran`}
+                    </p>
 
-                            <select
-                                value={limit}
-                                onChange={(e) => {
-                                    setLimit(Number(e.target.value));
-                                    setPage(1);
-                                }}
-                                className="rounded-lg border border-gray-300 px-2 py-1.5"
-                            >
-                                <option value={10}>10</option>
-                                <option value={25}>25</option>
-                                <option value={50}>50</option>
-                            </select>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={page <= 1 || loading}
+                            onClick={() => setPage((current) => current - 1)}
+                        >
+                            Sebelumnya
+                        </Button>
 
-                            <span>data per halaman</span>
-                        </div>
+                        <span className="text-sm text-gray-600">
+                            Halaman {page} dari {Math.max(1, pagination.totalPages)}
+                        </span>
 
-                        <div className="flex items-center gap-3">
-                            <span className="text-sm text-gray-600">
-                                Halaman {pagination.page} dari {pagination.totalPages}
-                            </span>
-
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={page <= 1}
-                                onClick={() => setPage((current) => current - 1)}
-                            >
-                                Sebelumnya
-                            </Button>
-
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                disabled={page >= pagination.totalPages}
-                                onClick={() => setPage((current) => current + 1)}
-                            >
-                                Berikutnya
-                            </Button>
-                        </div>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={page >= pagination.totalPages || loading}
+                            onClick={() => setPage((current) => current + 1)}
+                        >
+                            Berikutnya
+                        </Button>
                     </div>
-                )}
+                </div>
             </div>
 
             <ConfirmDialog
