@@ -81,6 +81,7 @@ router.put(
     '/:id',
     authMiddleware,
     adminMiddleware,
+    handlePaymentProofUpload,
     updatePayment
 );
 

@@ -1,6 +1,76 @@
+const fs = require("fs");
+const path = require("path");
 const paymentService = require("../services/paymentService");
 
 const allowedPaymentMethods = ["qris", "cash"];
+const paymentUploadDirectory = path.resolve(
+    __dirname,
+    "../../uploads/payments"
+);
+const paymentProofPrefix = "/uploads/payments/";
+
+const getPaymentProofPath = (paymentProof) => {
+    if (
+        typeof paymentProof !== "string" ||
+        !paymentProof.startsWith(paymentProofPrefix)
+    ) {
+        return null;
+    }
+
+    const filename = paymentProof.slice(paymentProofPrefix.length);
+
+    if (
+        !filename ||
+        filename === "." ||
+        filename === ".." ||
+        filename !== path.basename(filename) ||
+        filename.includes("\\")
+    ) {
+        return null;
+    }
+
+    const filePath = path.resolve(paymentUploadDirectory, filename);
+
+    return path.dirname(filePath) === paymentUploadDirectory
+        ? filePath
+        : null;
+};
+
+const removePaymentProof = async (paymentProof) => {
+    const filePath = getPaymentProofPath(paymentProof);
+
+    if (!filePath) {
+        return;
+    }
+
+    try {
+        await fs.promises.unlink(filePath);
+    } catch (error) {
+        if (error.code !== "ENOENT") {
+            throw error;
+        }
+    }
+};
+
+const removeUploadedPaymentProof = async (file) => {
+    if (!file?.path) {
+        return;
+    }
+
+    const filePath = path.resolve(file.path);
+
+    if (path.dirname(filePath) !== paymentUploadDirectory) {
+        throw new Error("File bukti pembayaran berada di lokasi yang tidak valid.");
+    }
+
+    try {
+        await fs.promises.unlink(filePath);
+    } catch (error) {
+        if (error.code !== "ENOENT") {
+            throw error;
+        }
+    }
+};
 
 const getAllPayments = async (req, res) => {
     try {
@@ -146,10 +216,13 @@ const submitPaymentProof = async (req, res) => {
         });
     }
 
+    let proofSaved = false;
+
     try {
         const { booking_id, payment_method } = req.body;
 
         if (!booking_id || !payment_method) {
+            await removeUploadedPaymentProof(req.file);
             return res.status(400).json({
                 success: false,
                 message: "booking_id dan payment_method wajib diisi.",
@@ -157,26 +230,51 @@ const submitPaymentProof = async (req, res) => {
         }
 
         if (!allowedPaymentMethods.includes(payment_method)) {
+            await removeUploadedPaymentProof(req.file);
             return res.status(400).json({
                 success: false,
                 message: "Metode pembayaran tidak valid.",
             });
         }
 
-        const payment = await paymentService.submitPaymentProof({
+        const result = await paymentService.submitPaymentProof({
             booking_id,
             user_id: req.user.id,
             payment_method,
             payment_proof: `/uploads/payments/${req.file.filename}`,
         });
+        proofSaved = true;
+
+        try {
+            await removePaymentProof(result.previousPaymentProof);
+        } catch (error) {
+            console.error("Replace payment proof cleanup error:", error);
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Bukti pembayaran berhasil diperbarui, tetapi file bukti lama gagal dihapus.",
+            });
+        }
 
         return res.status(200).json({
             success: true,
             message: "Bukti pembayaran berhasil dikirim.",
-            data: payment,
+            data: result.payment,
         });
     } catch (error) {
         console.error("Submit payment proof error:", error);
+
+        if (!proofSaved) {
+            try {
+                await removeUploadedPaymentProof(req.file);
+            } catch (cleanupError) {
+                console.error(
+                    "Failed to clean up uploaded payment proof:",
+                    cleanupError
+                );
+            }
+        }
 
         return res.status(error.statusCode || 500).json({
             success: false,
@@ -187,6 +285,8 @@ const submitPaymentProof = async (req, res) => {
 };
 
 const updatePayment = async (req, res) => {
+    let proofSaved = false;
+
     try {
         const { id } = req.params;
 
@@ -194,6 +294,7 @@ const updatePayment = async (req, res) => {
             await paymentService.getPaymentById(id);
 
         if (!existingPayment) {
+            await removeUploadedPaymentProof(req.file);
             return res.status(404).json({
                 success: false,
                 message: "Pembayaran tidak ditemukan",
@@ -203,9 +304,11 @@ const updatePayment = async (req, res) => {
         const {
             payment_method,
             amount,
+            payment_proof,
         } = req.body;
 
         if (!payment_method || !amount) {
+            await removeUploadedPaymentProof(req.file);
             return res.status(400).json({
                 success: false,
                 message: "payment_method dan amount wajib diisi",
@@ -213,16 +316,54 @@ const updatePayment = async (req, res) => {
         }
 
         if (!allowedPaymentMethods.includes(payment_method)) {
+            await removeUploadedPaymentProof(req.file);
             return res.status(400).json({
                 success: false,
                 message: "Metode pembayaran tidak valid",
             });
         }
 
+        if (
+            payment_proof !== undefined &&
+            !req.file &&
+            payment_proof !== null &&
+            typeof payment_proof !== "string"
+        ) {
+            await removeUploadedPaymentProof(req.file);
+            return res.status(400).json({
+                success: false,
+                message: "Bukti pembayaran tidak valid",
+            });
+        }
+
+        const updatedPaymentProof = req.file
+            ? `/uploads/payments/${req.file.filename}`
+            : payment_proof === undefined
+                ? existingPayment.payment_proof
+                : payment_proof?.trim() || null;
+
         const payment = await paymentService.updatePayment(id, {
             payment_method,
             amount,
+            payment_proof: updatedPaymentProof,
         });
+        proofSaved = true;
+
+        if (
+            existingPayment.payment_proof !== payment.payment_proof
+        ) {
+            try {
+                await removePaymentProof(existingPayment.payment_proof);
+            } catch (error) {
+                console.error("Update payment proof cleanup error:", error);
+
+                return res.status(500).json({
+                    success: false,
+                    message:
+                        "Pembayaran berhasil diperbarui, tetapi file bukti lama gagal dihapus.",
+                });
+            }
+        }
 
         res.status(200).json({
             success: true,
@@ -231,6 +372,17 @@ const updatePayment = async (req, res) => {
         });
     } catch (error) {
         console.error(error);
+
+        if (req.file && !proofSaved) {
+            try {
+                await removeUploadedPaymentProof(req.file);
+            } catch (cleanupError) {
+                console.error(
+                    "Failed to clean up uploaded payment proof:",
+                    cleanupError
+                );
+            }
+        }
 
         res.status(500).json({
             success: false,
@@ -305,7 +457,26 @@ const deletePayment = async (req, res) => {
             });
         }
 
-        await paymentService.deletePayment(id);
+        const deleted = await paymentService.deletePayment(id);
+
+        if (!deleted) {
+            return res.status(404).json({
+                success: false,
+                message: "Pembayaran tidak ditemukan",
+            });
+        }
+
+        try {
+            await removePaymentProof(existingPayment.payment_proof);
+        } catch (error) {
+            console.error("Delete payment proof error:", error);
+
+            return res.status(500).json({
+                success: false,
+                message:
+                    "Pembayaran telah dihapus, tetapi file bukti pembayaran gagal dihapus.",
+            });
+        }
 
         res.status(200).json({
             success: true,

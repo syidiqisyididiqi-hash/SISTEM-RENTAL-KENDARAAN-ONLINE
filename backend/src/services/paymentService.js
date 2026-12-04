@@ -223,6 +223,7 @@ const submitPaymentProof = async ({
             `
             SELECT
                 p.id,
+                p.payment_proof AS previous_payment_proof,
                 p.status AS payment_status,
                 b.total_price,
                 b.status AS booking_status
@@ -293,7 +294,10 @@ const submitPaymentProof = async ({
 
         await connection.commit();
 
-        return getPaymentById(payment.id);
+        return {
+            payment: await getPaymentById(payment.id),
+            previousPaymentProof: payment.previous_payment_proof,
+        };
     } catch (error) {
         await connection.rollback();
         throw error;
@@ -306,6 +310,7 @@ const updatePayment = async (id, data) => {
     const {
         payment_method,
         amount,
+        payment_proof,
     } = data;
 
     await pool.query(
@@ -313,12 +318,14 @@ const updatePayment = async (id, data) => {
         UPDATE payments
         SET
             payment_method = ?,
-            amount = ?
+            amount = ?,
+            payment_proof = ?
         WHERE id = ?
         `,
         [
             payment_method,
             amount,
+            payment_proof,
             id,
         ]
     );
