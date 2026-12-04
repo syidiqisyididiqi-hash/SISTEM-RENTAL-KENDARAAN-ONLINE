@@ -38,6 +38,8 @@ export default function EditPaymentPage() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
+    const [paymentProofFile, setPaymentProofFile] = useState(null);
+    const [paymentProofPreview, setPaymentProofPreview] = useState("");
 
     const [showUpdateDialog, setShowUpdateDialog] = useState(false);
 
@@ -94,6 +96,18 @@ export default function EditPaymentPage() {
         loadData();
     }, [id]);
 
+    useEffect(() => {
+        if (!paymentProofFile) {
+            setPaymentProofPreview("");
+            return;
+        }
+
+        const previewUrl = URL.createObjectURL(paymentProofFile);
+        setPaymentProofPreview(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [paymentProofFile]);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
 
@@ -117,6 +131,29 @@ export default function EditPaymentPage() {
         });
     };
 
+    const handlePaymentProofChange = (event) => {
+        const file = event.target.files?.[0];
+
+        if (!file) {
+            return;
+        }
+
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+            setError("Bukti pembayaran harus berupa JPG, PNG, atau WEBP.");
+            event.target.value = "";
+            return;
+        }
+
+        if (file.size > 5 * 1024 * 1024) {
+            setError("Ukuran bukti pembayaran maksimal 5 MB.");
+            event.target.value = "";
+            return;
+        }
+
+        setError("");
+        setPaymentProofFile(file);
+    };
+
     const formatDate = (date) => {
         if (!date) {
             return "-";
@@ -135,6 +172,21 @@ export default function EditPaymentPage() {
             currency: "IDR",
             maximumFractionDigits: 0,
         }).format(Number(price) || 0);
+    };
+
+    const getImageUrl = (image) => {
+        if (!image) {
+            return null;
+        }
+
+        if (
+            image.startsWith("http://") ||
+            image.startsWith("https://")
+        ) {
+            return image;
+        }
+
+        return `http://localhost:5000${image.startsWith("/") ? "" : "/"}${image}`;
     };
 
     const handleSubmit = (e) => {
@@ -170,10 +222,15 @@ export default function EditPaymentPage() {
             setSaving(true);
             setError("");
 
-            await paymentService.update(id, {
-                payment_method: form.payment_method,
-                amount: Number(form.amount),
-            });
+            const formData = new FormData();
+            formData.append("payment_method", form.payment_method);
+            formData.append("amount", String(Number(form.amount)));
+
+            if (paymentProofFile) {
+                formData.append("payment_proof", paymentProofFile);
+            }
+
+            await paymentService.update(id, formData);
 
             setShowUpdateDialog(false);
 
@@ -205,6 +262,9 @@ export default function EditPaymentPage() {
             setSaving(false);
         }
     };
+
+    const paymentProofImageUrl =
+        paymentProofPreview || getImageUrl(form.payment_proof);
 
     if (loading) {
         return (
@@ -329,14 +389,20 @@ export default function EditPaymentPage() {
                                 <div className="relative">
                                     <FileImage className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                                     <input
-                                        type="text"
-                                        name="payment_proof"
-                                        value={form.payment_proof}
-                                        onChange={handleChange}
-                                        placeholder="URL bukti pembayaran"
-                                        className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-blue-500 focus:ring-3 focus:ring-blue-100"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={handlePaymentProofChange}
+                                        className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-900 outline-none transition focus:border-blue-500 focus:ring-3 focus:ring-blue-100"
                                     />
                                 </div>
+                                <p className="mt-2 text-xs text-gray-500">
+                                    Pilih JPG, PNG, atau WEBP maksimal 5 MB. Kosongkan jika bukti saat ini tetap digunakan.
+                                </p>
+                                {paymentProofFile && (
+                                    <p className="mt-1 text-xs font-medium text-blue-700">
+                                        File baru: {paymentProofFile.name}
+                                    </p>
+                                )}
                             </div>
 
                             <div>
@@ -431,19 +497,26 @@ export default function EditPaymentPage() {
                             </span>
                         </div>
 
-                        {form.payment_proof && (
+                        {paymentProofImageUrl && (
                             <div className="border-t border-gray-100 pt-4">
                                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
                                     Bukti Pembayaran
                                 </p>
                                 <a
-                                    href={form.payment_proof}
+                                    href={paymentProofImageUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex max-w-full items-center gap-2 break-all text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline"
+                                    className="block"
                                 >
-                                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                                    Lihat Lampiran
+                                    <img
+                                        src={paymentProofImageUrl}
+                                        alt="Bukti pembayaran"
+                                        className="max-h-64 w-full rounded-lg border border-gray-200 object-contain"
+                                    />
+                                    <span className="mt-2 inline-flex items-center gap-2 break-all text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline">
+                                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                                        Lihat Lampiran
+                                    </span>
                                 </a>
                             </div>
                         )}
